@@ -1,6 +1,6 @@
 class_name Hud
 extends CanvasLayer
-## Интерфейс: счёт, комбо, шкала фокуса, баланс мануала, видоискатель,
+## Интерфейс: счёт, комбо, шкала фокуса, видоискатель,
 ## всплывающие названия трюков и эффект замедления. Собирается кодом.
 
 const SLOWMO_SHADER := preload("res://shaders/slowmo.gdshader")
@@ -11,7 +11,6 @@ var _score: Label
 var _combo: Label
 var _combo_pts: Label
 var _focus: ProgressBar
-var _balance: ProgressBar
 var _speed: Label
 var _battery: ProgressBar
 var _battery_lbl: Label
@@ -26,6 +25,7 @@ var _fx: ColorRect
 var _fx_mat: ShaderMaterial
 var _fx_target := 0.0
 var _fx_value := 0.0
+var _fps: Label
 
 
 func _ready() -> void:
@@ -51,6 +51,8 @@ func _process(delta: float) -> void:
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
 	_fx_value = move_toward(_fx_value, _fx_target, real_dt * 4.0)
 	_fx_mat.set_shader_parameter("intensity", _fx_value)
+	if Engine.get_process_frames() % 15 == 0:
+		_fps.text = "%d FPS · 3D %d%%" % [int(round(Game.fps)), int(round(Game.render_scale * 100.0))]
 	if player:
 		_speed.text = "%d км/ч" % int(absf(player.speed) * 3.6)
 		_battery.value = player.battery
@@ -63,15 +65,11 @@ func _process(delta: float) -> void:
 		_land_hint.visible = show_hint
 		if show_hint:
 			var ok := player.landing_ok()
-			_land_hint.text = "ПРИЗЕМЛЕНИЕ ✓" if ok else "ДОКРУТИ! ✗"
+			_land_hint.text = "ПРИЗЕМЛЕНИЕ ✓" if ok else ("ОТПУСТИ! ✗" if player.is_grabbing() else "ДОКРУТИ! ✗")
 			_land_hint.add_theme_color_override("font_color", Color("5dffb0") if ok else Color("ff4a7a"))
 		var ch := player.charge_ratio()
 		_charge.visible = ch > 0.0
 		_charge.value = ch
-		var b := player.get_balance()
-		_balance.visible = not is_nan(b)
-		if _balance.visible:
-			_balance.value = b
 
 
 func _on_combo(tricks: PackedStringArray, pts: int, mult: int) -> void:
@@ -197,13 +195,6 @@ func _build() -> void:
 	_charge.visible = false
 	add_child(_charge)
 
-	_balance = _bar(Color("39ff14"), -1.0, 1.0)
-	_balance.set_anchors_preset(Control.PRESET_CENTER)
-	_balance.position = Vector2(-150, 150)
-	_balance.size = Vector2(300, 12)
-	_balance.fill_mode = ProgressBar.FILL_BEGIN_TO_END
-	_balance.visible = false
-	add_child(_balance)
 
 	_popups = Control.new()
 	_popups.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -229,7 +220,14 @@ func _build() -> void:
 	_photo_card.modulate.a = 0.0
 	add_child(_photo_card)
 
-	var help := _label("W/S газ-тормоз · A/D руль/вращение · Пробел прыжок (держи — выше) · J трюк (+направление) · K мануал · Shift замедление · F/ПКМ фото · E пересесть · R рестарт", 16, Color(1, 1, 1, 0.7))
+	_fps = _label("", 16, Color(1, 1, 1, 0.75))
+	_fps.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fps.position = Vector2(-190, 10)
+	_fps.size = Vector2(170, 24)
+	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_fps)
+
+	var help := _label("W/S газ-тормоз · A/D руль/вращение · Пробел прыжок (держи — выше) · J вихрь · K руль (держи — ещё оборот) · W/S+J сальто · W/S+K грэб · прыжок вдоль бордюра — грайнд · Shift замедление · F/ПКМ фото · E пересесть · R вернуться на старт · Esc меню", 16, Color(1, 1, 1, 0.7))
 	help.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	help.position = Vector2(20, -32)
 	add_child(help)

@@ -131,10 +131,11 @@ static func _build_skinned(rider: Node3D, deck: Node3D, bars: Node3D) -> Diction
 	var skin := RiderSkin.new()
 	skin.name = "Skin"
 	skin.legs = legs
+	skin.arms = arms
 	skin.position = Vector3(0, 0.165, 0)
 	skin.rotation.y = PI   # модель смотрит в +Z, вперёд у самоката — -Z
 	rider.add_child(skin)
-	return {"deck": deck, "bars": bars, "rider": rider, "legs": legs, "arms": arms}
+	return {"deck": deck, "bars": bars, "rider": rider, "legs": legs, "arms": arms, "skin": skin}
 
 
 # ---------- Примитивы ----------

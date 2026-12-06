@@ -53,6 +53,8 @@ func _ready() -> void:
 	life.road_graph.add_polyline([Vector3(1.5, 0, -90), Vector3(1.5, 0, 90)])
 	life.road_graph.add_polyline([Vector3(-90, 0, 1.5), Vector3(90, 0, 1.5)])
 	life.pedestrians = 50
+	life.scooter_cops = 1
+	life.tour_groups = 0
 	life.scooter_spots = [Vector3(-30, 0, -10), Vector3(30, 0, 12), Vector3(-8, 0, -30), Vector3(10, 0, 30)]
 	add_child(life)
 
@@ -82,10 +84,6 @@ func _environment() -> void:
 	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 0.9
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.ssao_enabled = true
-	env.ssao_intensity = 1.4
-	env.ssr_enabled = true
-	env.ssr_max_steps = 48
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.25
 	env.adjustment_contrast = 1.05
@@ -127,6 +125,14 @@ func _environment() -> void:
 	ring.position.y = 25.0
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
+
+	var clock := DayNight.new()
+	clock.name = "DayNight"
+	clock.env = env
+	clock.sky = mat
+	clock.sun = sun
+	clock.dim_materials.append(m)
+	add_child(clock)
 
 
 # ---------- Земля ----------

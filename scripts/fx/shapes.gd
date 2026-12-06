@@ -31,8 +31,8 @@ static func rounded(size: Vector3) -> Mesh:
 		var r: float = (others[0] + others[1]) * 0.25
 		cap.radius = r
 		cap.height = maxf(longest, r * 2.0 + 0.01)
-		cap.radial_segments = 14
-		cap.rings = 4
+		cap.radial_segments = 8
+		cap.rings = 2
 		# Сплющиваем поперечное сечение под пропорции детали
 		var sx: float = others[0] / (r * 2.0)
 		var sz: float = others[1] / (r * 2.0)
@@ -45,8 +45,8 @@ static func rounded(size: Vector3) -> Mesh:
 		var sp := SphereMesh.new()
 		sp.radius = 0.5
 		sp.height = 1.0
-		sp.radial_segments = 16
-		sp.rings = 10
+		sp.radial_segments = 10
+		sp.rings = 5
 		mesh = _bake(sp, Basis.from_scale(size))
 	_cache[key] = mesh
 	return mesh

@@ -12,6 +12,8 @@ const BOTTOMS := [Color("27305a"), Color("3a3a40"), Color("6a5a40"), Color("1a1a
 const KHVAT_ORANGE := Color("ff6a1a")
 const KHVAT_PURPLE := Color("5a2a9a")
 
+static var _cyl_cache := {}
+
 
 static func human(root: Node3D, rng: RandomNumberGenerator, top := Color(0, 0, 0, 0), bottom := Color(0, 0, 0, 0)) -> Dictionary:
 	var skin: Color = SKINS[rng.randi() % SKINS.size()]
@@ -69,7 +71,7 @@ static func courier(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
 	# Шлем
 	_box(body, Vector3(0.28, 0.12, 0.3), Vector3(0, 1.79, 0), KHVAT_ORANGE)
 	# Короб с логотипом
-	var box := _box(body, Vector3(0.5, 0.5, 0.42), Vector3(0, 1.3, 0.38), KHVAT_ORANGE)
+	_box(body, Vector3(0.5, 0.5, 0.42), Vector3(0, 1.3, 0.38), KHVAT_ORANGE)
 	_box(body, Vector3(0.52, 0.12, 0.44), Vector3(0, 1.3, 0.38), KHVAT_PURPLE)
 	var logo := Label3D.new()
 	logo.text = "ХВАТЬ"
@@ -80,7 +82,7 @@ static func courier(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
 	logo.position = Vector3(0, 1.46, 0.595)
 	logo.rotation.y = 0.0
 	body.add_child(logo)
-	return {"body": bike, "legs": r.legs, "arms": r.arms, "box": box}
+	return {"body": bike, "legs": r.legs, "arms": r.arms}
 
 
 static func police_horse(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
@@ -134,12 +136,127 @@ static func car(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
 	return {"body": car_node}
 
 
+# ---------- Типажи толпы ----------
+
+## Турист: панама или кепка, фотоаппарат на груди или рюкзак, телефон в руке
+static func tourist(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var top: Color = [Color("f0e8d8"), Color("e86aa0"), Color("58b8d8"), Color("f0c040"), Color("e85030"), Color("7ac870")][rng.randi() % 6]
+	var bottom: Color = [Color("c8b890"), Color("e8e0d0"), Color("5a7a9a"), Color("3a3a40")][rng.randi() % 4]
+	var r := human(root, rng, top, bottom)
+	var body: Node3D = r.body
+	if rng.randf() < 0.6:
+		_box(body, Vector3(0.42, 0.04, 0.42), Vector3(0, 1.8, 0), Color("e8dcb0"))            # панама: поля
+		_box(body, Vector3(0.26, 0.1, 0.26), Vector3(0, 1.85, 0), Color("e8dcb0"))
+	else:
+		_box(body, Vector3(0.27, 0.09, 0.28), Vector3(0, 1.8, 0), top.darkened(0.3))          # кепка
+		_box(body, Vector3(0.22, 0.03, 0.14), Vector3(0, 1.77, -0.19), top.darkened(0.3))
+	if rng.randf() < 0.55:
+		_box(body, Vector3(0.15, 0.1, 0.09), Vector3(0, 1.18, -0.17), Color("202024"))        # фотоаппарат
+		_box(body, Vector3(0.07, 0.07, 0.06), Vector3(0, 1.18, -0.23), Color("404048"))
+	else:
+		_box(body, Vector3(0.3, 0.4, 0.15), Vector3(0, 1.2, 0.2), top.darkened(0.25))         # рюкзак
+	_box(r.arms[1], Vector3(0.07, 0.13, 0.03), Vector3(0, -0.66, -0.03), Color("18181c"))   # телефон
+	return r
+
+
+## Экскурсовод: высоко держит флажок, за ним идёт группа
+static func guide(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var r := human(root, rng, Color("e83a3a"), Color("e8e0d0"))
+	var arm: Node3D = r.arms[1]
+	_box(arm, Vector3(0.03, 1.1, 0.03), Vector3(0, -1.1, 0), Color("d8d8d8"))                 # древко
+	_box(arm, Vector3(0.34, 0.22, 0.02), Vector3(0.17, -1.52, 0), Color("ffd020"))            # флажок
+	r["arm_fixed"] = [NAN, 2.95]
+	return r
+
+
+## Официант: белая рубашка, фартук, поднос с бокалами
+static func waiter(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var r := human(root, rng, Color("f4f4f0"), Color("18181c"))
+	var body: Node3D = r.body
+	_box(body, Vector3(0.44, 0.42, 0.05), Vector3(0, 0.9, -0.12), Color("18181c"))            # фартук
+	_box(body, Vector3(0.1, 0.05, 0.04), Vector3(0, 1.42, -0.12), Color("18181c"))            # бабочка
+	var tray := Node3D.new()
+	tray.position = Vector3(0, -0.62, 0)
+	tray.rotation.x = -1.35                      # рука поднята вперёд — поднос остаётся ровным
+	(r.arms[0] as Node3D).add_child(tray)
+	_cyl(tray, 0.22, 0.02, Vector3(0, 0.02, -0.05), Color("c8ccd4"))
+	for p in [Vector3(-0.08, 0.1, -0.1), Vector3(0.09, 0.1, -0.02), Vector3(0, 0.1, 0.06)]:
+		_box(tray, Vector3(0.06, 0.14, 0.06), p, Color("ff8a30"))                               # спритц
+	r["arm_fixed"] = [1.35, NAN]
+	return r
+
+
+## Собака на поводке. Возвращает корень, ноги (4), хвост и голову для анимации.
+static func dog(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var coat: Color = [Color("8a5a30"), Color("f0ece0"), Color("1c1a18"), Color("d8a860"), Color("8a8a88")][rng.randi() % 5]
+	var d := Node3D.new()
+	var s := rng.randf_range(0.75, 1.25)
+	d.scale = Vector3(s, s, s * rng.randf_range(0.9, 1.3))        # бывают и таксы
+	root.add_child(d)
+	_box(d, Vector3(0.2, 0.2, 0.5), Vector3(0, 0.36, 0), coat)
+	_box(d, Vector3(0.21, 0.035, 0.21), Vector3(0, 0.44, -0.2), Color("d02030"))               # ошейник
+	var head := Node3D.new()
+	head.position = Vector3(0, 0.46, -0.27)
+	d.add_child(head)
+	_box(head, Vector3(0.18, 0.17, 0.18), Vector3(0, 0.05, -0.04), coat)
+	_box(head, Vector3(0.1, 0.08, 0.12), Vector3(0, 0.01, -0.16), coat.darkened(0.15))
+	_box(head, Vector3(0.035, 0.035, 0.035), Vector3(0, 0.03, -0.225), Color("101010"))
+	for sx in [-1.0, 1.0]:
+		_box(head, Vector3(0.05, 0.11, 0.04), Vector3(0.075 * sx, 0.12, 0.0), coat.darkened(0.3))
+	var tail := Node3D.new()
+	tail.position = Vector3(0, 0.43, 0.24)
+	tail.rotation.x = -0.6
+	d.add_child(tail)
+	_box(tail, Vector3(0.045, 0.2, 0.045), Vector3(0, 0.09, 0), coat)
+	var legs: Array[Node3D] = []
+	for p in [Vector3(-0.07, 0.28, -0.17), Vector3(0.07, 0.28, -0.17), Vector3(-0.07, 0.28, 0.17), Vector3(0.07, 0.28, 0.17)]:
+		var hip := Node3D.new()
+		hip.position = p
+		d.add_child(hip)
+		_box(hip, Vector3(0.065, 0.28, 0.065), Vector3(0, -0.14, 0), coat)
+		legs.append(hip)
+	return {"root": d, "legs": legs, "tail": tail, "head": head}
+
+
+## Полицейский на электросамокате: жилет, шлем, мигалка
+static func scooter_cop(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
+	var holder := Node3D.new()
+	root.add_child(holder)
+	RiderModel.build_scooter(holder, Color("1a3aa8"))
+	var r := human(holder, rng, Color("e8f020"), Color("1a1a2a"))
+	var body: Node3D = r.body
+	body.position = Vector3(0, 0.17, 0.06)
+	_box(body, Vector3(0.43, 0.08, 0.25), Vector3(0, 1.2, 0), Color("c0c0c0"))                # светоотражающая полоса
+	_box(body, Vector3(0.3, 0.16, 0.32), Vector3(0, 1.79, 0), Color("f4f4f4"))                # шлем
+	_box(body, Vector3(0.3, 0.05, 0.1), Vector3(0, 1.74, -0.15), Color("101830"))             # визор
+	var lamp := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.1, 0.07, 0.1)
+	lamp.mesh = lm
+	lamp.material_override = Build.unshaded(Color("2060ff"))
+	lamp.position = Vector3(0, 1.9, 0)
+	body.add_child(lamp)
+	# Блокнот со штрафами — достаёт, когда поймал
+	var pad := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.15, 0.2, 0.02)
+	pad.mesh = pm
+	pad.material_override = Build.unshaded(Color("fafafa"))
+	pad.position = Vector3(0, -0.66, -0.07)
+	pad.visible = false
+	(r.arms[0] as Node3D).add_child(pad)
+	return {"body": holder, "legs": r.legs, "arms": r.arms, "arm_fixed": [1.0, 1.0], "lamp": lamp, "no_walk": true,
+		"rider": body, "pad": pad}
+
+
 # ---------- Примитивы ----------
 
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot := Vector3.ZERO, glow := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = Shapes.rounded(size)
 	mi.material_override = Psx.color(color, glow)
+	if glow == 0.0:
+		mi.set_meta("c", color)        # NpcBake склеит такие детали в один меш
 	mi.position = pos
 	mi.rotation = rot
 	parent.add_child(mi)
@@ -148,14 +265,18 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color, rot 
 
 static func _cyl(parent: Node3D, r: float, h: float, pos: Vector3, color: Color, rot := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var m := CylinderMesh.new()
-	m.top_radius = r
-	m.bottom_radius = r
-	m.height = h
-	m.radial_segments = 16
-	m.rings = 1
-	m.material = Psx.color(color)
-	mi.mesh = m
+	var key := "%.3f|%.3f" % [r, h]
+	if not _cyl_cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = r
+		m.bottom_radius = r
+		m.height = h
+		m.radial_segments = 10
+		m.rings = 1
+		_cyl_cache[key] = m
+	mi.mesh = _cyl_cache[key]
+	mi.material_override = Psx.color(color)
+	mi.set_meta("c", color)
 	mi.position = pos
 	mi.rotation = rot
 	parent.add_child(mi)

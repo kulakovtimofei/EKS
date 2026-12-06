@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 	_air_k = lerpf(_air_k, 1.0 if _target.airborne else 0.0, clampf(3.0 * delta, 0.0, 1.0))
 
 	var back := Vector3(sin(_yaw), 0.0, cos(_yaw))
-	var tp := _target.global_position
+	var tp := _target.camera_target()
 	var want := tp + back * (distance + air_pull_back * _air_k) + Vector3.UP * (height + 0.6 * _air_k)
 	# Камера не должна проваливаться под землю
 	want.y = maxf(want.y, tp.y + 0.6)

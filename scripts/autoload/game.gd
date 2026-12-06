@@ -16,6 +16,15 @@ const SLOWMO_SCALE := 0.3
 const FOCUS_DRAIN := 0.45          # в секунду реального времени
 const FOCUS_PER_POINT := 0.0006    # сколько фокуса даёт одно очко комбо
 
+## Производительность: 3D рисуется не выше RENDER_LINES строк и растягивается на экран
+## (на 4K-мониторе это в разы меньше пикселей). Если кадров всё равно мало —
+## разрешение 3D плавно снижается до MIN_SCALE и возвращается, когда запас есть.
+const RENDER_LINES := 900.0
+const RENDER_LINES_WEB := 720.0
+const MIN_SCALE := 0.6
+const FPS_LOW := 48.0
+const FPS_OK := 57.0
+
 var total_score := 0
 var focus := 1.0
 var slowmo_active := false
@@ -27,6 +36,13 @@ var combo_points := 0.0
 # побеждает самое сильное.
 var _time_requests := {}
 var _lowpass_idx := -1
+var fps := 60.0                    # сглаженная частота кадров — для счётчика
+var night_bonus := 1.0             # множитель очков за комбо (ночью больше), ставит DayNight
+var menu: PauseMenu
+var render_scale := 1.0            # текущая доля разрешения 3D
+var _scale_cap := 1.0
+var _perf_t := 0.0
+var _good_time := 0.0
 
 
 func _ready() -> void:
@@ -37,11 +53,61 @@ func _ready() -> void:
 	AudioServer.add_bus_effect(0, lp)
 	_lowpass_idx = AudioServer.get_bus_effect_count(0) - 1
 	AudioServer.set_bus_effect_enabled(0, _lowpass_idx, false)
+	get_viewport().size_changed.connect(_fit_resolution)
+	_fit_resolution()
+	menu = PauseMenu.new()
+	menu.name = "PauseMenu"
+	add_child(menu)
+
+
+## Начать заново: обнулить счёт, комбо, фокус и замедление
+func reset() -> void:
+	total_score = 0
+	focus = 1.0
+	slowmo_active = false
+	_time_requests.clear()
+	Engine.time_scale = 1.0
+	AudioServer.set_bus_effect_enabled(0, _lowpass_idx, false)
+	night_bonus = 1.0
+	_clear_combo()
+	score_changed.emit(0)
+	focus_changed.emit(focus)
+
+
+func _fit_resolution() -> void:
+	var vp := get_viewport()
+	var lines := RENDER_LINES_WEB if OS.has_feature("web") else RENDER_LINES
+	_scale_cap = clampf(lines / maxf(1.0, float(vp.size.y)), MIN_SCALE, 1.0)
+	render_scale = minf(render_scale, _scale_cap) if render_scale < 1.0 else _scale_cap
+	vp.scaling_3d_scale = render_scale
+
+
+func _tune_performance(real_dt: float) -> void:
+	fps = lerpf(fps, Engine.get_frames_per_second(), clampf(real_dt * 3.0, 0.0, 1.0))
+	_perf_t += real_dt
+	if Time.get_ticks_msec() < 8000:
+		return                           # первые секунды грузятся шейдеры — по ним не судим
+	if _perf_t < 1.0:
+		return
+	_perf_t = 0.0
+	var now := Engine.get_frames_per_second()
+	if now < FPS_LOW and render_scale > MIN_SCALE:
+		render_scale = maxf(MIN_SCALE, render_scale - 0.08)
+		_good_time = 0.0
+	elif now >= FPS_OK and render_scale < _scale_cap:
+		_good_time += 1.0
+		if _good_time >= 4.0:              # запас держится четыре секунды — возвращаем чёткость
+			render_scale = minf(_scale_cap, render_scale + 0.04)
+			_good_time = 2.0
+	else:
+		_good_time = 0.0
+	get_viewport().scaling_3d_scale = render_scale
 
 
 func _process(delta: float) -> void:
 	# delta уже умножен на time_scale — возвращаем реальное время
 	var real_dt := delta / maxf(Engine.time_scale, 0.001)
+	_tune_performance(real_dt)
 	if slowmo_active:
 		focus = maxf(0.0, focus - FOCUS_DRAIN * real_dt)
 		focus_changed.emit(focus)
@@ -107,7 +173,7 @@ func has_combo() -> bool:
 func combo_bank() -> void:
 	if combo_tricks.is_empty():
 		return
-	var total := int(combo_points) * combo_mult()
+	var total := int(int(combo_points) * combo_mult() * night_bonus)
 	total_score += total
 	focus = minf(1.0, focus + total * FOCUS_PER_POINT)
 	focus_changed.emit(focus)
@@ -150,17 +216,19 @@ func _setup_input() -> void:
 	_add_keys("turn_right", [KEY_D, KEY_RIGHT])
 	_add_keys("jump", [KEY_SPACE])
 	_add_keys("trick", [KEY_J])
-	_add_keys("manual", [KEY_K])
+	_add_keys("bars", [KEY_K])
 	_add_keys("slowmo", [KEY_SHIFT])
 	_add_keys("photo", [KEY_F])
 	_add_keys("restart", [KEY_R])
 	_add_keys("interact", [KEY_E])
+	_add_keys("menu", [KEY_ESCAPE, KEY_P])
+	_add_joy_button("menu", JOY_BUTTON_START)
 	_add_joy_button("interact", JOY_BUTTON_B)
 	_add_mouse("photo", MOUSE_BUTTON_RIGHT)
 
 	_add_joy_button("jump", JOY_BUTTON_A)
 	_add_joy_button("trick", JOY_BUTTON_X)
-	_add_joy_button("manual", JOY_BUTTON_Y)
+	_add_joy_button("bars", JOY_BUTTON_Y)
 	_add_joy_button("slowmo", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_joy_button("photo", JOY_BUTTON_LEFT_SHOULDER)
 	_add_joy_axis("push", JOY_AXIS_TRIGGER_RIGHT, 1.0)

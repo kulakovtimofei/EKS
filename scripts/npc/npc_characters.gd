@@ -11,19 +11,25 @@ const PALE := Color("f2dcd2")
 const TAN := Color("c8906a")
 const OLD_SKIN := Color("e8c0a8")
 
+static var _box_cache := {}
+
 
 static func build(kind: String, root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
 	match kind:
 		"alt_girl": return alt_girl(root, rng)
 		"grandpa_tweed": return grandpa_tweed(root, rng)
 		"grandpa_cap": return grandpa_cap(root, rng)
+		"tourist": return NpcModels.tourist(root, rng)
+		"guide": return NpcModels.guide(root, rng)
+		"waiter": return NpcModels.waiter(root, rng)
 	return NpcModels.human(root, rng)
 
 
 # ---------- Альтушка ----------
 
-static func alt_girl(root: Node3D, rng: RandomNumberGenerator) -> Dictionary:
-	if RiderSkin.available():
+static func alt_girl(root: Node3D, rng: RandomNumberGenerator, simple := false) -> Dictionary:
+	## simple — фигурка из деталей (для вида издалека), иначе модель со скелетом
+	if RiderSkin.available() and not simple:
 		return _alt_girl_skinned(root, rng)
 	var leather := Color("141418")
 	var jeans := Color("3c3e44")
@@ -188,7 +194,7 @@ static func _alt_girl_skinned(root: Node3D, rng: RandomNumberGenerator) -> Dicti
 	var k := rng.randf_range(0.95, 1.03)
 	skin.scale = Vector3(k, k, k)
 	body.add_child(skin)
-	return {"body": body, "legs": legs, "arms": arms}
+	return {"body": body, "legs": legs, "arms": arms, "skin": skin}
 
 
 # ---------- Каркас ----------
@@ -219,12 +225,16 @@ static func _shoulder(body: Node3D, i: int, spread: float, y: float) -> Node3D:
 static func _p(parent: Node3D, size: Vector3, pos: Vector3, color: Color, boxy := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	if boxy:
-		var b := BoxMesh.new()
-		b.size = size
-		mi.mesh = b
+		var key := "%.3f|%.3f|%.3f" % [size.x, size.y, size.z]
+		if not _box_cache.has(key):
+			var b := BoxMesh.new()
+			b.size = size
+			_box_cache[key] = b
+		mi.mesh = _box_cache[key]
 	else:
 		mi.mesh = Shapes.rounded(size)
 	mi.material_override = Psx.color(color)
+	mi.set_meta("c", color)            # NpcBake склеит такие детали в один меш
 	mi.position = pos
 	parent.add_child(mi)
 	return mi

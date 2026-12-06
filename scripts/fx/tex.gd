@@ -38,6 +38,38 @@ static func get_tex(tex_name: String) -> Texture2D:
 	return t
 
 
+## Какие окна горят ночью: картинка на 4×4 пролёта фасада, чёрная везде,
+## кроме стёкол части окон (у первых этажей — витрин).
+static func window_glow(tex_name: String) -> Texture2D:
+	var key := "glow:" + tex_name
+	if _cache.has(key):
+		return _cache[key]
+	var src := TexCatania.make(tex_name)
+	var ground := tex_name.begins_with("facade_ground")
+	var w := src.get_width()
+	var h := src.get_height()
+	var img := Image.create(w * 4, h * 4, false, Image.FORMAT_RGB8)
+	img.fill(Color.BLACK)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(tex_name)
+	var lights := [Color("ffd890"), Color("ffe6b8"), Color("f0b060"), Color("ffd890"), Color("a8c8ff")]
+	for ty in 4:
+		for tx in 4:
+			if rng.randf() > (0.7 if ground else 0.42):
+				continue
+			var c: Color = lights[rng.randi() % lights.size()]
+			for y in h:
+				for x in w:
+					# Стекло — тёмное и синеватое; камень, швы, ставни и решётки серые или зелёные
+					var p := src.get_pixel(x, y)
+					if p.b - p.r > 0.07 and p.r < 0.3:
+						img.set_pixel(tx * w + x, ty * h + y, c)
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_cache[key] = t
+	return t
+
+
 # ---------- Утилиты ----------
 
 static func _noise(seed: int, freq: float, octaves := 3) -> FastNoiseLite:

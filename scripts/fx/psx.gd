@@ -6,6 +6,8 @@ extends RefCounted
 ## Мир текстурируется в мировых координатах (triplanar), развёртка не нужна.
 
 static var _cache := {}
+static var night_walls: Array = []      # фасады с окнами: их свечением управляет DayNight
+static var night_glow: Array = []       # лампочки и свечи: материалы с яркостью «днём» и «ночью»
 
 
 ## tex_name — имя из Tex.get_tex() или "" для сплошного цвета
@@ -35,6 +37,23 @@ static func mat(tex_name: String, tint := Color.WHITE, scale := 0.25, use_uv := 
 	return m
 
 
+## Материал для деталей, которые светятся ночью (лампочки гирлянд, пламя свечей).
+## Светятся вершины с альфой 0. day/night — яркость свечения, hide — прятать светящуюся часть, пока не горит.
+static func glow_material(day: float, night: float, hide := false) -> ShaderMaterial:
+	var key := "glow|%s|%s|%s" % [day, night, hide]
+	if _cache.has(key):
+		return _cache[key]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/glow.gdshader")
+	m.set_shader_parameter("glow", day)
+	m.set_shader_parameter("hide_when_off", hide)
+	m.set_meta("day", day)
+	m.set_meta("night", night)
+	night_glow.append(m)
+	_cache[key] = m
+	return m
+
+
 ## Фасады: тайл текстуры = пролёт (tile.x м) × этаж (tile.y м)
 static func wall(tex_name: String, tile: Vector2, tint := Color.WHITE, cutout := false) -> StandardMaterial3D:
 	var key := "w|%s|%s|%s|%s" % [tex_name, tile, tint.to_html(), cutout]
@@ -47,6 +66,18 @@ static func wall(tex_name: String, tile: Vector2, tint := Color.WHITE, cutout :=
 	m.uv1_world_triplanar = true
 	m.uv1_triplanar_sharpness = 8.0
 	m.uv1_scale = Vector3(1.0 / tile.x, -1.0 / tile.y, 1.0 / tile.x)
+	if tex_name.begins_with("facade"):
+		# Карта горящих окон на 4×4 пролёта, наложена вторыми координатами; днём яркость 0
+		m.emission_enabled = false           # включает DayNight с наступлением сумерек
+		m.emission = Color.BLACK
+		m.emission_texture = Tex.window_glow(tex_name)
+		m.emission_on_uv2 = true
+		m.uv2_triplanar = true
+		m.uv2_world_triplanar = true
+		m.uv2_triplanar_sharpness = 8.0
+		m.uv2_scale = m.uv1_scale * 0.25
+		m.emission_energy_multiplier = 0.0
+		night_walls.append(m)
 	m.rim_enabled = false
 	if cutout:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR

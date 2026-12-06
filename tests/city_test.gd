@@ -14,6 +14,7 @@ func _check(cond: bool, msg: String) -> void:
 func _ready() -> void:
 	Engine.max_fps = 30
 	Engine.time_scale = 3.0   # ускоряем симуляцию
+	DayNight.start_mode = "night"      # ночью на улицах все — проверяем всех
 	var level: Node3D = (load("res://scenes/levels/catania_duomo.tscn") as PackedScene).instantiate()
 	add_child(level)
 	_run.call_deferred(level)
@@ -67,6 +68,8 @@ func _run(level: Node3D) -> void:
 							best = minf(best, NavGraph._seg_dist(w.global_position, walk.points[i], walk.points[j]))
 					if best > 4.5:
 						off_path += 1
+						if off_path <= 3:
+							print("     сошёл: %s '%s' в %s, до тротуара %.1f м" % [w.name, w.variant, w.global_position.round(), best])
 		if frames == 900:
 			for i in 3:
 				life.spawn_car()

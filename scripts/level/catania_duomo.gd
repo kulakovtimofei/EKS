@@ -17,9 +17,14 @@ const ELEPHANT := Vector3(-8, 0, -6)
 
 var walk := NavGraph.new()
 var roads := NavGraph.new()
+var _cafes: Array = []
+var _bench_seats: Array = []
 
 
 func _ready() -> void:
+	var props := Props.new()             # уличные мелочи; первым — остальные добавляют в него своё
+	props.name = "Props"
+	add_child(props)
 
 	_environment()
 	_ground_and_streets()
@@ -32,6 +37,7 @@ func _ready() -> void:
 	_street_furniture()
 	_roads()
 	_walkways()
+	_street_details()
 
 	var player := Scooter.new()
 	player.name = "Player"
@@ -66,6 +72,10 @@ func _ready() -> void:
 	life.name = "CityLife"
 	life.walk_graph = walk
 	life.road_graph = roads
+	life.sights = [ELEPHANT, Vector3(41, 0, 0), Vector3(22, 0, 48), Vector3(-3, 0, -38)]
+	life.cafes = _cafes
+	life.bench_seats = _bench_seats
+	life.musician_spot = Vector3(-3, 0, 22)
 	life.scooter_spots = [
 		Vector3(-30, 0, 40), Vector3(26, 0, 40), Vector3(-30, 0, -18), Vector3(12, 0, -18),
 		Vector3(43, 0, -60), Vector3(-70, 0, -20), Vector3(60, 0, -20), Vector3(14, 0, 92),
@@ -101,10 +111,6 @@ func _environment() -> void:
 	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 0.9
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-	env.ssao_enabled = true
-	env.ssao_intensity = 1.4
-	env.ssr_enabled = true
-	env.ssr_max_steps = 48
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.25
 	env.adjustment_contrast = 1.05
@@ -123,12 +129,18 @@ func _environment() -> void:
 	sun.light_energy = 1.6
 	sun.shadow_blur = 1.5
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 80.0
+	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	if OS.has_feature("web"):
 		# В браузере тень — второй проход по всей сцене: только ближняя зона, один каскад
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		sun.directional_shadow_max_distance = 30.0
 	add_child(sun)
+	var clock := DayNight.new()
+	clock.name = "DayNight"
+	clock.env = env
+	clock.sky = mat
+	clock.sun = sun
 
 	# Этна: пологий конус со снежной шапкой и дымом
 	var etna := MeshInstance3D.new()
@@ -139,6 +151,7 @@ func _environment() -> void:
 	cone.radial_segments = 16
 	cone.material = Build.unshaded(Color("6a7898"))
 	etna.mesh = cone
+	clock.dim_materials.append(cone.material)
 	etna.position = Vector3(-350, 150, -1700)
 	add_child(etna)
 	var snow := MeshInstance3D.new()
@@ -149,6 +162,7 @@ func _environment() -> void:
 	sc.radial_segments = 16
 	sc.material = Build.unshaded(Color("e4e8f0"))
 	snow.mesh = sc
+	clock.dim_materials.append(sc.material)
 	snow.position = Vector3(-350, 316, -1700)
 	add_child(snow)
 	for i in 5:
@@ -160,6 +174,7 @@ func _environment() -> void:
 		sm.rings = 4
 		sm.material = Build.unshaded(Color(0.85, 0.85, 0.88, 0.55))
 		puff.mesh = sm
+		clock.dim_materials.append(sm.material)
 		puff.position = Vector3(-350 + i * 70, 400 + i * 45, -1700 + i * 30)
 		add_child(puff)
 		var tw := create_tween().set_loops()
@@ -174,6 +189,8 @@ func _environment() -> void:
 	sea.mesh = pm
 	sea.position = Vector3(0, -1.5, 1110)
 	add_child(sea)
+	clock.dim_materials.append(pm.material)
+	add_child(clock)
 
 
 # ---------- Земля ----------
@@ -427,31 +444,23 @@ func _porta_uzeda_and_seafront() -> void:
 
 
 func _fish_market() -> void:
-	## Пескерия: ряды прилавков с тентами, лёд и рыба, торговцы
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var wood := Psx.mat("wood", Color("c0a080"), 0.8)
-	var ice := Psx.color(Color("dceaf0"), 0.2)
-	var fish := Psx.color(Color("a8b4c0"), 0.3)
-	var awning := Psx.mat("awning", Color.WHITE, 1.0, true)
+	## Пескерия: ряды прилавков с тентами-крышами, лёд и рыба, торговцы и покупатели
+	var market := FishMarket.new()
+	market.name = "FishMarket"
 	for row in 3:
 		for col in 4:
-			var p := Vector3(-30 + col * 11, 0, 60 + row * 9)
-			Build.box(self, Vector3(4.5, 0.9, 1.8), p + Vector3(0, 0.45, 0), wood, true)
-			Build.box(self, Vector3(4.3, 0.12, 1.6), p + Vector3(0, 0.96, 0), ice, false)
-			for k in 7:
-				var f := Build.box(self, Vector3(0.5, 0.1, 0.16), p + Vector3(rng.randf_range(-1.9, 1.9), 1.05, rng.randf_range(-0.6, 0.6)), fish, false)
-				f.rotation.y = rng.randf() * TAU
-			for s in [-2.1, 2.1]:
-				Build.box(self, Vector3(0.08, 2.6, 0.08), p + Vector3(s, 1.3, -1.2), wood, false)
-			var aw := Build.box(self, Vector3(5.0, 0.06, 3.0), p + Vector3(0, 2.6, -0.3), awning, false)
-			aw.rotation.x = 0.18
-			# Торговец за прилавком
-			var v := Node3D.new()
-			v.position = p + Vector3(rng.randf_range(-1.2, 1.2), 0, -1.6)
-			add_child(v)
-			NpcModels.human(v, rng, Color("e8e8f0"), Color("27305a"))
-			_box_apron(v)
+			market.stalls.append(Vector3(-30 + col * 11, 0, 60 + row * 9))
+	add_child(market)
+	# Птицы: голуби на площади, чайки у рынка
+	for f in [[Vector3(-27, 0, -2), 18, false], [Vector3(8.5, 0, 22), 16, false], [Vector3(21, 0, -13), 14, false],
+			[Vector3(-15, 0, 22), 18, false], [Vector3(21, 0, 22), 14, false], [Vector3(14, 0, 66), 12, true], [Vector3(-13, 0, 86), 10, true]]:
+		var flock := Pigeons.new()
+		flock.position = f[0]
+		flock.count = f[1]
+		flock.seed_value = int((f[0] as Vector3).x * 7.0 + (f[0] as Vector3).z)
+		if f[2]:
+			flock.tint = Color("eef0f2")
+		add_child(flock)
 	# Меч-рыба на центральном прилавке
 	var sw := Node3D.new()
 	sw.position = Vector3(-8, 1.1, 69)
@@ -459,10 +468,6 @@ func _fish_market() -> void:
 	Build.box(sw, Vector3(0.35, 0.3, 2.0), Vector3.ZERO, Psx.color(Color("6a7a90")), false)
 	Build.box(sw, Vector3(0.05, 0.05, 1.2), Vector3(0, 0.05, -1.55), Psx.color(Color("8a9aa8")), false)
 	Build.box(sw, Vector3(0.05, 0.5, 0.3), Vector3(0, 0.3, 0.1), Psx.color(Color("5a6a80")), false)
-
-
-func _box_apron(v: Node3D) -> void:
-	Build.box(v, Vector3(0.44, 0.7, 0.05), Vector3(0, 1.0, -0.14), Psx.color(Color("f0f0f0")), false)
 
 
 func _street_furniture() -> void:
@@ -480,16 +485,115 @@ func _street_furniture() -> void:
 	# Скамьи вокруг фонтана
 	var bench := Psx.mat("lime", Color("d8d0c0"), 0.6)
 	for a in [0.3, 1.9, 3.5, 5.1]:
-		var p := ELEPHANT + Vector3(cos(a), 0, sin(a)) * 10.5
+		var radial := Vector3(cos(a), 0, sin(a))
+		var p := ELEPHANT + radial * 10.5
 		Build.box(self, Vector3(2.6, 0.45, 0.7), p + Vector3(0, 0.225, 0), bench, true, -a + PI * 0.5)
-	# Столики уличного кафе у западной стены
-	var table := Psx.color(Color("e8e4dc"))
-	var umbrella := Psx.color(Color("f0e6c8"))
-	for i in 5:
-		var p := Vector3(-33.5, 0, -14 + i * 7)
-		Build.cyl(self, 0.45, 0.45, 0.75, p + Vector3(0, 0.375, 0), table, true, 8)
-		Build.cyl(self, 0.05, 0.05, 2.4, p + Vector3(0, 1.2, 0), table, false, 4)
-		Build.cyl(self, 1.6, 0.1, 0.5, p + Vector3(0, 2.5, 0), umbrella, false, 8)
+		for s in [-0.7, 0.7]:
+			_bench_seats.append([p + Vector3(-sin(a), 0, cos(a)) * s, radial])     # спиной к фонтану
+	# Скамьи у канделябров: сидят лицом к фонтану
+	for b in [[Vector3(-24, 0, -16.4), 1.0], [Vector3(10, 0, -16.4), 1.0], [Vector3(-24, 0, 12.0), -1.0], [Vector3(10, 0, 12.0), -1.0]]:
+		var bp: Vector3 = b[0]
+		Build.box(self, Vector3(2.6, 0.45, 0.7), bp + Vector3(0, 0.225, 0), bench, true)
+		for s in [-0.7, 0.7]:
+			_bench_seats.append([bp + Vector3(s, 0, 0), Vector3(0, 0, b[1])])
+	_cafes_and_shops()
+
+
+## Баки раздельного сбора, урны у фонарей, конусы у дорожных блоков
+func _street_details() -> void:
+	var props := Props.instance
+	# Площадки раздельного сбора: [точка, поворот]. Баки стоят спиной к стене.
+	var south := 0.0            # лицом на север (-Z)
+	var north := PI             # лицом на юг
+	var east := PI * 0.5        # лицом на запад
+	var west := -PI * 0.5       # лицом на восток
+	for b in [
+			[Vector3(-53, 0, -35.6), north], [Vector3(-110, 0, -35.6), north], [Vector3(-88, 0, -20.4), south], [Vector3(-138, 0, -20.4), south],
+			[Vector3(62, 0, -35.6), north], [Vector3(100, 0, -35.6), north], [Vector3(140, 0, -35.6), north], [Vector3(126, 0, -20.4), south],
+			[Vector3(28.4, 0, -105), west], [Vector3(28.4, 0, -152), west], [Vector3(43.6, 0, -124), east],
+			[Vector3(-137, 0, 86.4), north], [Vector3(-70, 0, 86.4), north], [Vector3(49, 0, 86.4), north], [Vector3(125, 0, 86.4), north],
+			[Vector3(-36.6, 0, 41.5), west], [Vector3(9.5, 0, 47.6), south], [Vector3(5, 0, 85.2), south], [Vector3(-25, 0, 85.2), south]]:
+		props.add_bins(b[0], b[1])
+	# Урны у канделябров на площади и у каждого второго уличного фонаря
+	for p in [Vector3(-24, 0, -18), Vector3(10, 0, -18), Vector3(-24, 0, 14), Vector3(10, 0, 14),
+			Vector3(28, 0, -6), Vector3(28, 0, 8), Vector3(-24, 0, 40), Vector3(10, 0, 40)]:
+		props.add("bin", p + Vector3(0.75, 0, 0.35))
+	for x in range(-170, -40, 40):
+		props.add("bin", Vector3(x + 0.8, 0, -35.2))
+	for z in range(-180, -40, 40):
+		props.add("bin", Vector3(42.9, 0, z + 0.8))
+	for x in range(-160, 170, 48):
+		props.add("bin", Vector3(x + 0.8, 0, 100.6))
+	# Конусы вокруг дорожных блоков (шиканы)
+	for b in [Vector3(-50, 0, -30.4), Vector3(-42, 0, -25.6), Vector3(57, 0, -25.6), Vector3(65, 0, -30.4),
+			Vector3(38.4, 0, -50), Vector3(33.6, 0, -58), Vector3(19.6, 0, 30), Vector3(24.4, 0, 38)]:
+		for d in [Vector3(1.7, 0, 0.5), Vector3(-1.7, 0, -0.5), Vector3(0.6, 0, 1.6)]:
+			props.add("cone", b + d)
+	# Штендеры и горшки у террас
+	for c in _cafes:
+		var tables: Array = c.tables
+		var first: Vector3 = tables[0]
+		var last: Vector3 = tables[tables.size() - 1]
+		props.add("sign", first + Vector3(-1.6, 0, -1.6), 0.6)
+		props.add("pot", last + Vector3(1.7, 0, 1.7))
+		props.add("pot", first + Vector3(1.7, 0, -1.7))
+
+
+func _cafes_and_shops() -> void:
+	# Терраса у западной стены: два ряда столиков, между ними проход
+	# (по нему идёт тротуар x = -33 и ходят официанты). Столики строит Cafe.
+	var west: Array = []
+	for i in 7:
+		for x in [-34.9, -30.4]:
+			west.append(Vector3(x, 0, -15.0 + i * 5.0))
+	_cafes.append({"tables": west, "axis": Vector3(0, 0, 1), "waiters": 3, "waiter_path": [
+		Vector3(-35.6, 0, -18.5), Vector3(-32.7, 0, -18.5), Vector3(-32.7, 0, -12.5), Vector3(-32.7, 0, -7.5),
+		Vector3(-32.7, 0, -2.5), Vector3(-32.7, 0, 2.5), Vector3(-32.7, 0, 7.5), Vector3(-32.7, 0, 12.5), Vector3(-32.7, 0, 17.5)]})
+	# Терраса у южной стены, между дорожками z = 40 и z = 46
+	var south: Array = []
+	for x in [-30.0, -27.0, -24.0, -18.0, -15.0, -12.0, -6.0, -3.0, 0.0, 6.0, 9.0]:
+		south.append(Vector3(x, 0, 43))
+	_cafes.append({"tables": south, "axis": Vector3(1, 0, 0), "waiters": 2, "waiter_path": [
+		Vector3(-28, 0, 47.2), Vector3(-28, 0, 44.7), Vector3(-21, 0, 44.7), Vector3(-9, 0, 44.7), Vector3(3, 0, 44.7), Vector3(10.5, 0, 44.7)]})
+	# Островки столиков посреди площади, в клетках между дорожками
+	for c in [Vector3(-27.2, 0, 22), Vector3(8.6, 0, -2), Vector3(-15.2, 0, 34)]:
+		var isle: Array = []
+		for dx in [-2.0, 2.0]:
+			for dz in [-2.4, 0.0, 2.4]:
+				isle.append(c + Vector3(dx, 0, dz))
+		_cafes.append({"tables": isle, "axis": Vector3(1, 0, 0)})
+
+	# Магазинчики в первых этажах: [точка у стены, куда смотрит фасад]
+	var s := Vector3(0, 0, 1)
+	var n := Vector3(0, 0, -1)
+	var e := Vector3(1, 0, 0)
+	var w := Vector3(-1, 0, 0)
+	var walls := []
+	for x in [-44, -62, -100, -120, -142, -160]:            # Виа Гарибальди, северная сторона
+		walls.append([Vector3(x, 0, -36), s])
+	for x in [-58, -74, -104, -120, -154, -170]:            # ...южная
+		walls.append([Vector3(x, 0, -20), n])
+	for x in [54, 70, 84, 110, 130, 150, 170]:              # Витторио Эмануэле, север
+		walls.append([Vector3(x, 0, -36), s])
+	for x in [116, 136, 156]:                               # ...юг
+		walls.append([Vector3(x, 0, -20), n])
+	for z in [-95, -115, -140, -165]:                       # Виа Этнеа, западная сторона
+		walls.append([Vector3(28, 0, z), e])
+	for z in [-50, -70, -90, -110, -130, -150, -170]:       # ...восточная
+		walls.append([Vector3(44, 0, z), w])
+	for x in [-170, -150, -125, -100, -60, -48, 40, 58, 76, 92, 112, 135, 160]:   # набережная
+		walls.append([Vector3(x, 0, 86), s])
+	for z in [24, 34]:                                      # западная стена площади, южнее террасы
+		walls.append([Vector3(-37, 0, z), e])
+	var shops := Shops.new()
+	shops.name = "Shops"
+	for i in walls.size():
+		shops.fronts.append([walls[i][0], walls[i][1], i % 8])
+	# Бары при террасах
+	shops.fronts.append([Vector3(-37, 0, -18.5), e, 8])
+	shops.fronts.append([Vector3(-28, 0, 48), n, 8])
+	shops.fronts.append([Vector3(2, 0, 48), n, 6])
+	add_child(shops)
 
 
 # ---------- Дороги и блоки ----------

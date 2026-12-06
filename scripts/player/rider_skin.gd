@@ -19,6 +19,8 @@ var arm_down := 0.0              # опустить руки из A-позы в�
 
 var _skel: Skeleton3D
 var _bones := {}                 # имя -> [индекс, базовый кватернион]
+var _ride_pose := []             # поза «на самокате» по костям: [позиция, поворот]
+var _standing := false
 
 
 static func available() -> bool:
@@ -37,14 +39,39 @@ func _ready() -> void:
 		ap.active = false
 	if pose_anim == "":
 		_skel.reset_bone_poses()
+		_standing = true
+	else:
+		for i in _skel.get_bone_count():
+			_ride_pose.append([_skel.get_bone_pose_position(i), _skel.get_bone_pose_rotation(i)])
+	_capture(arm_down)
+
+
+## Запомнить текущую позу как базовую; down — опустить руки из A-позы вдоль тела
+func _capture(down: float) -> void:
+	_bones.clear()
 	for b in LEG_BONES + KNEE_BONES + ARM_BONES:
 		var idx := _skel.find_bone(b)
 		if idx >= 0:
 			_bones[b] = [idx, _skel.get_bone_pose_rotation(idx)]
-	if arm_down != 0.0:
+	if down != 0.0:
 		for i in 2:
 			# L — сводим вниз вокруг оси Z кости в одну сторону, R — в другую
-			_rot(ARM_BONES[i], Quaternion(Vector3.FORWARD, arm_down * (-1.0 if i == 0 else 1.0)), true)
+			_rot(ARM_BONES[i], Quaternion(Vector3.FORWARD, down * (-1.0 if i == 0 else 1.0)), true)
+
+
+## Райдер слез с самоката и стоит (руки вдоль тела) — или снова в позе езды
+func set_standing(on: bool) -> void:
+	if _skel == null or on == _standing or _ride_pose.is_empty():
+		return
+	_standing = on
+	if on:
+		_skel.reset_bone_poses()
+		_capture(0.55)
+	else:
+		for i in _ride_pose.size():
+			_skel.set_bone_pose_position(i, _ride_pose[i][0])
+			_skel.set_bone_pose_rotation(i, _ride_pose[i][1])
+		_capture(0.0)
 
 
 func _process(_delta: float) -> void:
